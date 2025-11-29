@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>صفحة التقاط صورة — كاميرا</title>
+  <style>
+    body{font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial;max-width:900px;margin:18px auto;padding:12px}
+    h1{font-size:20px;margin-bottom:6px}
+    p{margin:6px 0 14px;color:#333}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    button{padding:10px 14px;border-radius:8px;border:1px solid #ccc;background:#f7f7f7;cursor:pointer}
+    button.primary{background:#0b74ff;color:white;border:none}
+    video{width:100%;max-height:60vh;background:#000;border-radius:8px}
+    canvas{display:none}
+    .preview{margin-top:12px}
+    img{max-width:100%;border-radius:8px;display:block}
+    .note{font-size:13px;color:#444;margin-top:10px}
+    footer{margin-top:18px;font-size:13px;color:#666}
+  </style>
+</head>
+<body>
+  <h1>تجربة كاميرا — اطلب إذن وصوّر</h1>
+  <p>صفحة بسيطة تطلب إذن استخدام الكاميرا ثم تلتقط صورة وتحفظها. تشتغل **فقط** لو المستخدم سمح باستخدام الكاميرا.</p>
+
+  <div class="controls">
+    <button id="startBtn" class="primary">شغّل الكاميرا</button>
+    <button id="takeBtn" disabled>التقط صورة</button>
+    <button id="downloadBtn" disabled>حفظ الصورة</button>
+    <button id="stopBtn" disabled>إيقاف الكاميرا</button>
+  </div>
+
+  <video id="video" autoplay playsinline></video>
+  <canvas id="canvas"></canvas>
+
+  <div class="preview">
+    <h3>المعاينة:</h3>
+    <img id="photo" alt="لم يتم التقاط صورة بعد" />
+  </div>
+
+  <p class="note">ملاحظة: لتعمل getUserMedia الصفحة يجب أن تكون على <strong>localhost</strong> أو على <strong>HTTPS</strong>. على الموبايل افتحها من متصفح عبر http://localhost:8080 (عند تشغيل سيرفر محلي) أو استعمل https عند الاستضافة البعيدة.</p>
+
+  <footer>صنعتها للتجربة والتعليم — لا تستخدمها على أي شخص بدون إذن واضح وصريح.</footer>
+
+  <script>
+    const startBtn = document.getElementById('startBtn')
+    const takeBtn = document.getElementById('takeBtn')
+    const stopBtn = document.getElementById('stopBtn')
+    const downloadBtn = document.getElementById('downloadBtn')
+    const video = document.getElementById('video')
+    const canvas = document.getElementById('canvas')
+    const photo = document.getElementById('photo')
+
+    let stream = null
+
+    async function startCamera(){
+      try{
+        // نطلب الكاميرا الأمامية بشكل افتراضي
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false })
+        video.srcObject = stream
+        takeBtn.disabled = false
+        stopBtn.disabled = false
+        startBtn.disabled = true
+      }catch(err){
+        alert('تعذّر فتح الكاميرا. تأكد من أنك تعمل في https أو على localhost وأنك أعطيت الإذن.\n\nالخطأ: ' + err.message)
+        console.error(err)
+      }
+    }
+
+    function stopCamera(){
+      if(!stream) return
+      stream.getTracks().forEach(t=>t.stop())
+      video.srcObject = null
+      stream = null
+      takeBtn.disabled = true
+      stopBtn.disabled = true
+      startBtn.disabled = false
+      downloadBtn.disabled = true
+    }
+
+    function takePhoto(){
+      if(!stream) return
+      const w = video.videoWidth
+      const h = video.videoHeight
+      if(w === 0 || h === 0){ alert('الكاميرا لم تبدأ بعد. انتظر ثانية وحاول مرة ثانية.'); return }
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d')
+      // ارسم إطار الفيديو على الكانفس
+      ctx.drawImage(video, 0, 0, w, h)
+      // حول الصورة إلى بيانات
+      canvas.toBlob(blob => {
+        const url = URL.createObjectURL(blob)
+        photo.src = url
+        downloadBtn.href = url
+        // اسم الملف مع تاريخ
+        const now = new Date()
+        const fname = `photo_${now.getFullYear()}-${now.getMonth()+1}-${now.getDate()}_${now.getHours()}-${now.getMinutes()}-${now.getSeconds()}.png`
+        downloadBtn.download = fname
+        downloadBtn.disabled = false
+      }, 'image/png')
+    }
+
+    // زر التحميل هو زر <button> لكن سنستخدم عنصر <a> ديناميكي
+    // لإنبثاق وتحميل، ننشئ مؤقتاً رابط تحميل
+    (function prepareDownloadLink(){
+      // نبدّل زر الحفظ إلى رابط تحميل عند النقر
+      downloadBtn.addEventListener('click', (e)=>{
+        if(downloadBtn.disabled) return
+        // نقدم التحميل عبر إنشاء عنوان لبيانات الصورة
+        const link = document.createElement('a')
+        link.href = downloadBtn.href
+        link.download = downloadBtn.download || 'photo.png'
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+      })
+    })()
+
+    startBtn.addEventListener('click', startCamera)
+    stopBtn.addEventListener('click', stopCamera)
+    takeBtn.addEventListener('click', takePhoto)
+
+    // قبل الخروج من الصفحة نغلق الكاميرا
+    window.addEventListener('pagehide', ()=>{ if(stream) stopCamera() })
+  </script>
+</body>
+</html>
